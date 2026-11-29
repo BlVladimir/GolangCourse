@@ -15,11 +15,11 @@ type ErrorResponse struct {
 	Error string `json:"error"`
 }
 
-func oneToMoviesDTO(movie domain.Film) movieDTO {
+func oneToMoviesDTO(movie domain.Movie) movieDTO {
 	return movieDTO{ID: movie.ID, Title: movie.Title, Year: movie.Year, Director: movie.Director}
 }
 
-func manyToMoviesDTO(movies []domain.Film) []movieDTO {
+func manyToMoviesDTO(movies []domain.Movie) []movieDTO {
 	out := make([]movieDTO, len(movies))
 	for idx, movie := range movies {
 		out[idx] = oneToMoviesDTO(movie)

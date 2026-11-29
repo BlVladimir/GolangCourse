@@ -2,7 +2,7 @@
 // versions:
 // - protoc-gen-go-grpc v1.6.2
 // - protoc             v7.36.2
-// source: api/proto/film.proto
+// source: api/proto/movie.proto
 
 package moviepb
 
@@ -27,13 +27,14 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// MovieService serves film data from the external stand.
+// MovieService serves film data from the local database.
 type MovieServiceClient interface {
 	// LoadMovies returns movies with ids in [from; to].
-	// Partial per-film failures are reported in the `errors` field;
-	// the call itself returns OK when the range was processed.
+	// All ids in a valid range are guaranteed to exist in the DB
+	// (populated at startup by Sync); missing rows would indicate
+	// a broken sync and are reported as an error.
 	LoadMovies(ctx context.Context, in *LoadMoviesRequest, opts ...grpc.CallOption) (*LoadMoviesResponse, error)
-	// GetLastMovie returns the film with the maximum existing id on the stand.
+	// GetLastMovie returns the film with the maximum id stored in the DB.
 	GetLastMovie(ctx context.Context, in *GetLastMovieRequest, opts ...grpc.CallOption) (*Movie, error)
 }
 
@@ -69,13 +70,14 @@ func (c *movieServiceClient) GetLastMovie(ctx context.Context, in *GetLastMovieR
 // All implementations must embed UnimplementedMovieServiceServer
 // for forward compatibility.
 //
-// MovieService serves film data from the external stand.
+// MovieService serves film data from the local database.
 type MovieServiceServer interface {
 	// LoadMovies returns movies with ids in [from; to].
-	// Partial per-film failures are reported in the `errors` field;
-	// the call itself returns OK when the range was processed.
+	// All ids in a valid range are guaranteed to exist in the DB
+	// (populated at startup by Sync); missing rows would indicate
+	// a broken sync and are reported as an error.
 	LoadMovies(context.Context, *LoadMoviesRequest) (*LoadMoviesResponse, error)
-	// GetLastMovie returns the film with the maximum existing id on the stand.
+	// GetLastMovie returns the film with the maximum id stored in the DB.
 	GetLastMovie(context.Context, *GetLastMovieRequest) (*Movie, error)
 	mustEmbedUnimplementedMovieServiceServer()
 }
@@ -167,5 +169,5 @@ var MovieService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
-	Metadata: "api/proto/film.proto",
+	Metadata: "api/proto/movie.proto",
 }

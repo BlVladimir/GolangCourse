@@ -2,70 +2,73 @@ package usecase
 
 import (
 	"context"
-	"sync"
+
+	// "sync"
 
 	"github.com/BlVladimir/GolangCourse/internal/domain"
 	"golang.org/x/sync/errgroup"
 )
 
-type FilmUseCase struct {
+type MovieUseCase struct {
 	workersCount int
-	provider     FilmProvider
+	provider     MovieProvider
+	repository   Repository
 }
 
-func (useCase *FilmUseCase) LoadMovies(ctx context.Context, from int, to int) ([]domain.Film, error) {
-	requestValidationErr := requestValidate(from, to)
-	if requestValidationErr != nil {
-		return nil, requestValidationErr
+func (useCase *MovieUseCase) LoadMovies(ctx context.Context, from int, to int) ([]domain.Movie, error) {
+	err := requestValidate(from, to)
+	if err != nil {
+		return nil, err
+	}
+	return useCase.repository.GetMoviesRange(ctx, from, to)
+}
+
+func (useCase *MovieUseCase) GetLastMovie(ctx context.Context) (domain.Movie, error) {
+	return useCase.repository.LastMovie(ctx)
+	// return findLastMovie(ctx, useCase.provider)
+}
+
+func (useCase *MovieUseCase) SyncDatabase(ctx context.Context) error {
+	lastMovie, err := findLastMovie(ctx, useCase.provider)
+	if err != nil {
+		return err
 	}
 
-	filmIDs := make(chan int)
-	loadedFilms := make(chan domain.Film)
+	existIDs, err := useCase.repository.ExistIDs(ctx)
+	if err != nil {
+		return err
+	}
+
+	movieIDs := make(chan int)
 
 	group, groupCTX := errgroup.WithContext(ctx)
+
 	group.Go(func() error {
-		defer close(filmIDs)
-		for filmID := from; filmID <= to; filmID++ {
+		defer close(movieIDs)
+		for movieID := 1; movieID <= lastMovie.ID; movieID++ {
+			if _, ok := existIDs[movieID]; ok {
+				continue
+			}
 			select {
-			case filmIDs <- filmID:
-			case <-groupCTX.Done():
+			case movieIDs <- movieID:
+			case <-ctx.Done():
 				return groupCTX.Err()
 			}
 		}
 		return nil
 	})
 
-	var wg sync.WaitGroup
-	for workerNumber := 0; workerNumber < useCase.workersCount; workerNumber++ {
-		wg.Add(1)
-		group.Go(func() error {
-			return readFilmWorker(groupCTX, filmIDs, loadedFilms, useCase.provider, &wg)
-		})
+	for i := 0; i < useCase.workersCount; i++ {
+		group.Go(func() error { return syncMovieWorker(groupCTX, movieIDs, useCase.provider, useCase.repository) })
 	}
 
-	go func() {
-		wg.Wait()
-		close(loadedFilms)
-	}()
-
-	var films []domain.Film
-	for film := range loadedFilms {
-		films = append(films, film)
-	}
-
-	if err := group.Wait(); err != nil {
-		return nil, err
-	}
-	return films, nil
+	return group.Wait()
 }
 
-func (useCase *FilmUseCase) GetLastMovie(ctx context.Context) (domain.Film, error) {
-	return findLastFilm(ctx, useCase.provider)
-}
-
-func NewFilmService(config UseCaseConfig, provider FilmProvider) *FilmUseCase {
-	return &FilmUseCase{
+func NewFilmService(config UseCaseConfig, provider MovieProvider, database Repository) *MovieUseCase {
+	return &MovieUseCase{
 		workersCount: config.WorkersCount,
 		provider:     provider,
+		repository:   database,
 	}
 }

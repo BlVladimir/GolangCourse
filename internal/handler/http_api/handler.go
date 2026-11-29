@@ -9,17 +9,17 @@ import (
 	"github.com/BlVladimir/GolangCourse/internal/domain"
 )
 
-type FilmService interface {
-	LoadMovies(ctx context.Context, from, to int) ([]domain.Film, error)
-	GetLastMovie(ctx context.Context) (domain.Film, error)
+type MovieService interface {
+	LoadMovies(ctx context.Context, from, to int) ([]domain.Movie, error)
+	GetLastMovie(ctx context.Context) (domain.Movie, error)
 }
 
 type Handler struct {
-	svc FilmService
+	services MovieService
 }
 
-func New(svc FilmService) *Handler {
-	return &Handler{svc: svc}
+func New(movieServise MovieService) *Handler {
+	return &Handler{services: movieServise}
 }
 
 // LoadMovies godoc
@@ -50,7 +50,7 @@ func (handler *Handler) LoadMovies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	movies, err := handler.svc.LoadMovies(r.Context(), from, to)
+	movies, err := handler.services.LoadMovies(r.Context(), from, to)
 	if err != nil {
 		status, msg := mapError(err)
 		writeError(w, status, msg)
@@ -66,19 +66,18 @@ func (handler *Handler) LoadMovies(w http.ResponseWriter, r *http.Request) {
 // @Description  Finds the film with the maximum id that exists on the stand.
 // @Tags         movies
 // @Produce      json
-// @Success      200 {object} model.Film
-// @Failure      404 {object} ErrorResponse "No films on the stand"
-// @Failure      502 {object} ErrorResponse "Upstream unavailable"
-// @Failure      504 {object} ErrorResponse "Upstream timeout"
+// @Success      200 {object} movieDTO
+// @Failure      404 {object} ErrorResponse
+// @Failure 	 500 {object} ErrorResponse
 // @Router       /last-movie [get]
 func (h *Handler) GetLastMovie(w http.ResponseWriter, r *http.Request) {
-	filmData, err := h.svc.GetLastMovie(r.Context())
+	filmData, err := h.services.GetLastMovie(r.Context())
 	if err != nil {
 		status, msg := mapError(err)
 		writeError(w, status, msg)
 		return
 	}
-	writeJSON(w, http.StatusOK, filmData)
+	writeJSON(w, http.StatusOK, oneToMoviesDTO(filmData))
 }
 
 func parseIntQuery(r *http.Request, name string) (int, error) {
