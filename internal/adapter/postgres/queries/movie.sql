@@ -11,10 +11,10 @@ SELECT id, title, year, director
 FROM movies
 WHERE id = $1;
 
--- name: GetMoviesRange :many
+-- name: GetMoviesByIDs :many
 SELECT id, title, year, director
 FROM movies
-WHERE sqlc.arg(from_id) <= id AND id <= sqlc.arg(to_id)
+WHERE id = ANY(sqlc.arg(ids)::bigint[])
 ORDER BY id;
 
 -- name: GetLastMovie :one
