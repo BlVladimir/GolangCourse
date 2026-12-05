@@ -13,26 +13,24 @@ import (
 
 	"github.com/BlVladimir/GolangCourse/internal/adapter/filmstand"
 	"github.com/BlVladimir/GolangCourse/internal/adapter/postgres"
+	"github.com/BlVladimir/GolangCourse/internal/adapter/redis_searcher"
+	"github.com/BlVladimir/GolangCourse/internal/config"
 	"github.com/BlVladimir/GolangCourse/internal/handler/grpc_api"
 	"github.com/BlVladimir/GolangCourse/internal/handler/http_api"
 	"github.com/BlVladimir/GolangCourse/internal/usecase"
+	"github.com/redis/go-redis/v9"
 )
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	clientConfig, err := filmstand.LoadClientConfig()
+	cnf, err := config.LoadConfig()
 	if err != nil {
-		log.Fatalf("client config: %v", err)
+		log.Fatalf("config: %v", err)
 	}
 
-	serviceConfig, err := usecase.LoadUseCaseConfig()
-	if err != nil {
-		log.Fatalf("usecase config: %v", err)
-	}
-
-	repository, err := postgres.New(ctx, clientConfig.DatabaseURL)
+	repository, err := postgres.New(ctx, cnf.DatabaseURL)
 	if err != nil {
 		log.Fatalf("repository: %v", err)
 	}
@@ -42,21 +40,29 @@ func main() {
 		log.Fatalf("migrate: %v", err)
 	}
 
-	provider := filmstand.NewClient(clientConfig)
-	service := usecase.NewFilmService(serviceConfig, provider, repository)
+	redisClient := redis.NewClient(&redis.Options{
+		Addr: cnf.RedisAddr,
+	})
+	if err := redisClient.Ping(ctx).Err(); err != nil {
+		log.Fatalf("redis ping: %v", err)
+	}
+
+	searcher := redis_searcher.NewMoviesSearcher(redisClient)
+	provider := filmstand.NewClient(cnf)
+
+	service := usecase.NewFilmService(cnf, provider, repository, searcher)
 	err = service.SyncDatabase(ctx)
 	if err != nil {
 		log.Fatalf("sync: %v", err)
 	}
 
-	// --- HTTP ---
-	httpConfig, err := http_api.LoadHTTPConfig()
-	if err != nil {
-		log.Fatalf("http config: %v", err)
+	if err := service.BuildIndex(ctx); err != nil {
+		log.Fatalf("build index: %v", err)
 	}
 
+	// --- HTTP ---
 	httpServer := &http.Server{
-		Addr:              httpConfig.HTTPAddr,
+		Addr:              cnf.HTTPAddr,
 		Handler:           http_api.NewRouter(http_api.New(service)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
@@ -65,26 +71,22 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("HTTP listening on %s", httpConfig.HTTPAddr)
+		log.Printf("HTTP listening on %s", cnf.HTTPAddr)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("http: %v", err)
 		}
 	}()
 
-	// // --- gRPC ---
-	grpcConfig, err := grpc_api.LoadGRPCConfig()
-	if err != nil {
-		log.Fatalf("http config: %v", err)
-	}
+	// --- gRPC ---
 	grpcSrv := grpc_api.NewGRPCServer(service)
 
-	lis, err := net.Listen("tcp", grpcConfig.GRPCAddr)
+	lis, err := net.Listen("tcp", cnf.GRPCAddr)
 	if err != nil {
-		log.Fatalf("grpc listen %s: %v", grpcConfig.GRPCAddr, err)
+		log.Fatalf("grpc listen %s: %v", cnf.GRPCAddr, err)
 	}
 
 	go func() {
-		log.Printf("gRPC listening on %s", grpcConfig.GRPCAddr)
+		log.Printf("gRPC listening on %s", cnf.GRPCAddr)
 		if err := grpcSrv.Serve(lis); err != nil {
 			log.Fatalf("grpc: %v", err)
 		}

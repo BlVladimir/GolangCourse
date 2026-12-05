@@ -2,9 +2,10 @@ package usecase
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
-	// "sync"
-
+	"github.com/BlVladimir/GolangCourse/internal/config"
 	"github.com/BlVladimir/GolangCourse/internal/domain"
 	"golang.org/x/sync/errgroup"
 )
@@ -13,6 +14,7 @@ type MovieUseCase struct {
 	workersCount int
 	provider     MovieProvider
 	repository   Repository
+	searcher     MovieSearcher
 }
 
 func (useCase *MovieUseCase) LoadMovies(ctx context.Context, from int, to int) ([]domain.Movie, error) {
@@ -20,12 +22,56 @@ func (useCase *MovieUseCase) LoadMovies(ctx context.Context, from int, to int) (
 	if err != nil {
 		return nil, err
 	}
-	return useCase.repository.GetMoviesRange(ctx, from, to)
+
+	idsRange := make([]int, to+1-from)
+	for i := 0; i < to+1-from; i++ {
+		idsRange[i] = i + from
+	}
+
+	return useCase.repository.GetMoviesByIDs(ctx, idsRange)
 }
 
 func (useCase *MovieUseCase) GetLastMovie(ctx context.Context) (domain.Movie, error) {
 	return useCase.repository.LastMovie(ctx)
-	// return findLastMovie(ctx, useCase.provider)
+}
+
+func (useCase *MovieUseCase) SearchMovies(ctx context.Context, query string) ([]domain.Movie, error) {
+	query = strings.TrimSpace(strings.ToLower(query))
+	if query == "" {
+		return nil, domain.ErrInvalidSearchQuery
+	}
+
+	movies, ok, err := useCase.searcher.GetCached(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("ceshe get: %w", err)
+	} else if ok {
+		return movies, nil
+	}
+
+	words := strings.Fields(query)
+	ids, err := useCase.searcher.Search(ctx, words)
+	if err != nil {
+		return nil, fmt.Errorf("search: %w", err)
+	}
+	if len(ids) == 0 {
+		err := useCase.searcher.SetCached(ctx, query, []domain.Movie{})
+		if err != nil {
+			return nil, fmt.Errorf("ceche set: %w", err)
+		}
+		return nil, nil
+	}
+
+	movies, err = useCase.repository.GetMoviesByIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("get movies by ids: %w", err)
+	}
+
+	err = useCase.searcher.SetCached(ctx, query, movies)
+	if err != nil {
+		return nil, fmt.Errorf("ceche set: %w", err)
+	}
+	return movies, nil
+
 }
 
 func (useCase *MovieUseCase) SyncDatabase(ctx context.Context) error {
@@ -51,7 +97,7 @@ func (useCase *MovieUseCase) SyncDatabase(ctx context.Context) error {
 			}
 			select {
 			case movieIDs <- movieID:
-			case <-ctx.Done():
+			case <-groupCTX.Done():
 				return groupCTX.Err()
 			}
 		}
@@ -65,10 +111,35 @@ func (useCase *MovieUseCase) SyncDatabase(ctx context.Context) error {
 	return group.Wait()
 }
 
-func NewFilmService(config UseCaseConfig, provider MovieProvider, database Repository) *MovieUseCase {
+func (useCase *MovieUseCase) BuildIndex(ctx context.Context) error {
+	if err := useCase.searcher.Clear(ctx); err != nil {
+		return fmt.Errorf("clear index: %w", err)
+	}
+
+	lastMovie, err := findLastMovie(ctx, useCase.provider)
+	if err != nil {
+		return err
+	}
+
+	for movieID := 1; movieID <= lastMovie.ID; movieID++ {
+		movie, err := useCase.repository.GetMovie(ctx, movieID)
+		if err != nil {
+			return err
+		}
+
+		err = useCase.searcher.IndexMovie(ctx, movie)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func NewFilmService(cnf config.Config, provider MovieProvider, database Repository, movieSercher MovieSearcher) *MovieUseCase {
 	return &MovieUseCase{
-		workersCount: config.WorkersCount,
+		workersCount: cnf.WorkersCount,
 		provider:     provider,
 		repository:   database,
+		searcher:     movieSercher,
 	}
 }
