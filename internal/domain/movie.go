@@ -15,7 +15,7 @@ type Movie struct {
 	DurationMinutes *int
 	WikidataID      *string
 	PosterImageURL  *string
-	Ratings         *int
+	Ratings         *float64
 }
 
 func (movie Movie) String() string {

@@ -77,10 +77,15 @@ func (repository *Repository) ExistIDs(ctx context.Context) (map[int]struct{}, e
 
 func (repository *Repository) UpsertMovie(ctx context.Context, movie domain.Movie) error {
 	err := repository.queries.UpsertMovie(ctx, sqlc.UpsertMovieParams{
-		ID:       int64(movie.ID),
-		Title:    movie.Title,
-		Year:     int32(movie.Year),
-		Director: movie.Director,
+		ID:              int64(movie.ID),
+		Title:           movie.Title,
+		Year:            int32(movie.Year),
+		Director:        movie.Director,
+		Genre:           movie.Genre,
+		DurationMinutes: ptrIntToPtrInt32(movie.DurationMinutes),
+		WikidataID:      movie.WikidataID,
+		PosterImageUrl:  movie.PosterImageURL,
+		Ratings:         movie.Ratings,
 	})
 	if err != nil {
 		return fmt.Errorf("postgres: upsert movie %d: %w", movie.ID, err)
@@ -106,11 +111,32 @@ func (r *Repository) Migrate(ctx context.Context) error {
 
 func toDomain(movie sqlc.Movie) domain.Movie {
 	return domain.Movie{
-		ID:       int(movie.ID),
-		Title:    movie.Title,
-		Year:     int(movie.Year),
-		Director: movie.Director,
+		ID:              int(movie.ID),
+		Title:           movie.Title,
+		Year:            int(movie.Year),
+		Director:        movie.Director,
+		Genre:           movie.Genre,
+		DurationMinutes: ptrInt32ToPtrInt(movie.DurationMinutes),
+		WikidataID:      movie.WikidataID,
+		PosterImageURL:  movie.PosterImageUrl,
+		Ratings:         movie.Ratings,
 	}
+}
+
+func ptrInt32ToPtrInt(p *int32) *int {
+	if p == nil {
+		return nil
+	}
+	v := int(*p)
+	return &v
+}
+
+func ptrIntToPtrInt32(p *int) *int32 {
+	if p == nil {
+		return nil
+	}
+	v := int32(*p)
+	return &v
 }
 
 var _ usecase.Repository = (*Repository)(nil)

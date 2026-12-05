@@ -34,7 +34,8 @@ func (q *Queries) ExistIDs(ctx context.Context) ([]int64, error) {
 }
 
 const getLastMovie = `-- name: GetLastMovie :one
-SELECT id, title, year, director
+SELECT id, title, year, director,
+       genre, duration_minutes, wikidata_id, poster_image_url, ratings
 FROM movies
 ORDER BY id DESC
 LIMIT 1
@@ -48,12 +49,18 @@ func (q *Queries) GetLastMovie(ctx context.Context) (Movie, error) {
 		&i.Title,
 		&i.Year,
 		&i.Director,
+		&i.Genre,
+		&i.DurationMinutes,
+		&i.WikidataID,
+		&i.PosterImageUrl,
+		&i.Ratings,
 	)
 	return i, err
 }
 
 const getMovie = `-- name: GetMovie :one
-SELECT id, title, year, director
+SELECT id, title, year, director,
+       genre, duration_minutes, wikidata_id, poster_image_url, ratings
 FROM movies
 WHERE id = $1
 `
@@ -66,12 +73,18 @@ func (q *Queries) GetMovie(ctx context.Context, id int64) (Movie, error) {
 		&i.Title,
 		&i.Year,
 		&i.Director,
+		&i.Genre,
+		&i.DurationMinutes,
+		&i.WikidataID,
+		&i.PosterImageUrl,
+		&i.Ratings,
 	)
 	return i, err
 }
 
 const getMoviesByIDs = `-- name: GetMoviesByIDs :many
-SELECT id, title, year, director
+SELECT id, title, year, director,
+       genre, duration_minutes, wikidata_id, poster_image_url, ratings
 FROM movies
 WHERE id = ANY($1::bigint[])
 ORDER BY id
@@ -91,6 +104,11 @@ func (q *Queries) GetMoviesByIDs(ctx context.Context, ids []int64) ([]Movie, err
 			&i.Title,
 			&i.Year,
 			&i.Director,
+			&i.Genre,
+			&i.DurationMinutes,
+			&i.WikidataID,
+			&i.PosterImageUrl,
+			&i.Ratings,
 		); err != nil {
 			return nil, err
 		}
@@ -103,19 +121,32 @@ func (q *Queries) GetMoviesByIDs(ctx context.Context, ids []int64) ([]Movie, err
 }
 
 const upsertMovie = `-- name: UpsertMovie :exec
-INSERT INTO movies (id, title, year, director)
-VALUES ($1, $2, $3, $4)
+INSERT INTO movies (
+    id, title, year, director,
+    genre, duration_minutes, wikidata_id, poster_image_url, ratings
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (id) DO UPDATE
-SET title    = EXCLUDED.title,
-    year     = EXCLUDED.year,
-    director = EXCLUDED.director
+SET title            = EXCLUDED.title,
+    year             = EXCLUDED.year,
+    director         = EXCLUDED.director,
+    genre            = EXCLUDED.genre,
+    duration_minutes = EXCLUDED.duration_minutes,
+    wikidata_id      = EXCLUDED.wikidata_id,
+    poster_image_url = EXCLUDED.poster_image_url,
+    ratings          = EXCLUDED.ratings
 `
 
 type UpsertMovieParams struct {
-	ID       int64
-	Title    string
-	Year     int32
-	Director string
+	ID              int64
+	Title           string
+	Year            int32
+	Director        string
+	Genre           *string
+	DurationMinutes *int32
+	WikidataID      *string
+	PosterImageUrl  *string
+	Ratings         *float64
 }
 
 func (q *Queries) UpsertMovie(ctx context.Context, arg UpsertMovieParams) error {
@@ -124,6 +155,11 @@ func (q *Queries) UpsertMovie(ctx context.Context, arg UpsertMovieParams) error 
 		arg.Title,
 		arg.Year,
 		arg.Director,
+		arg.Genre,
+		arg.DurationMinutes,
+		arg.WikidataID,
+		arg.PosterImageUrl,
+		arg.Ratings,
 	)
 	return err
 }
