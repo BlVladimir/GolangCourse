@@ -155,3 +155,29 @@ kubectl delete -f k8s/
 ```bash
 minikube delete      # для minikube
 ```
+
+## Тесты
+
+```bash
+# Весь проект с покрытием
+go test -coverpkg=./... -coverprofile=coverage.out ./...
+
+# Итоговый процент
+go tool cover -func=coverage.out | tail -1
+
+# Unit-тесты
+go test ./internal/usecase/ ./internal/handler/http_api/ ./internal/handler/grpc_api/ ./internal/domain/ ./internal/config/
+
+# Integration-тесты
+go test ./internal/adapter/postgres/ ./internal/adapter/redis_searcher/ ./internal/adapter/filmstand/
+```
+
+## Веб-интерфейс
+
+- **Поиск**: <http://localhost:8080/> — форма с полем `q`
+- **Результаты**: <http://localhost:8080/results?q=solaris>
+
+Примеры запросов:
+- `http://localhost:8080/results?q=Solaris` — по названию
+- `http://localhost:8080/results?q=Tarkovsky` — по режиссёру
+- `http://localhost:8080/results?q=xyzzy` — пустой результат с сообщением
