@@ -15,6 +15,9 @@ func NewRouter(handler *Handler) http.Handler {
 	mux.HandleFunc("GET /search", handler.SearchMovies)
 	mux.HandleFunc("GET /last-movie", handler.GetLastMovie)
 
+	mux.HandleFunc("GET /{$}", handler.SearchPage)
+	mux.HandleFunc("GET /results", handler.ResultsPage)
+
 	mux.Handle("/swagger/", httpSwagger.WrapHandler)
 
 	return mux
