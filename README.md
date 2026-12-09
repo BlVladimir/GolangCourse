@@ -181,3 +181,6 @@ go test ./internal/adapter/postgres/ ./internal/adapter/redis_searcher/ ./intern
 - `http://localhost:8080/results?q=Solaris` — по названию
 - `http://localhost:8080/results?q=Tarkovsky` — по режиссёру
 - `http://localhost:8080/results?q=xyzzy` — пустой результат с сообщением
+
+Видео работы:
+https://drive.google.com/file/d/1DfTR-YShZCgTYw27M2UHxYt0A6z8LSvG/view?usp=drive_link
