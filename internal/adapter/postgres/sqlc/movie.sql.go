@@ -14,7 +14,7 @@ SELECT id FROM movies
 `
 
 func (q *Queries) ExistIDs(ctx context.Context) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, existIDs)
+	rows, err := q.db.Query(ctx, existIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -27,9 +27,6 @@ func (q *Queries) ExistIDs(ctx context.Context) ([]int64, error) {
 		}
 		items = append(items, id)
 	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
@@ -37,56 +34,64 @@ func (q *Queries) ExistIDs(ctx context.Context) ([]int64, error) {
 }
 
 const getLastMovie = `-- name: GetLastMovie :one
-SELECT id, title, year, director
+SELECT id, title, year, director,
+       genre, duration_minutes, wikidata_id, poster_image_url, ratings
 FROM movies
 ORDER BY id DESC
 LIMIT 1
 `
 
 func (q *Queries) GetLastMovie(ctx context.Context) (Movie, error) {
-	row := q.db.QueryRowContext(ctx, getLastMovie)
+	row := q.db.QueryRow(ctx, getLastMovie)
 	var i Movie
 	err := row.Scan(
 		&i.ID,
 		&i.Title,
 		&i.Year,
 		&i.Director,
+		&i.Genre,
+		&i.DurationMinutes,
+		&i.WikidataID,
+		&i.PosterImageUrl,
+		&i.Ratings,
 	)
 	return i, err
 }
 
 const getMovie = `-- name: GetMovie :one
-SELECT id, title, year, director
+SELECT id, title, year, director,
+       genre, duration_minutes, wikidata_id, poster_image_url, ratings
 FROM movies
 WHERE id = $1
 `
 
 func (q *Queries) GetMovie(ctx context.Context, id int64) (Movie, error) {
-	row := q.db.QueryRowContext(ctx, getMovie, id)
+	row := q.db.QueryRow(ctx, getMovie, id)
 	var i Movie
 	err := row.Scan(
 		&i.ID,
 		&i.Title,
 		&i.Year,
 		&i.Director,
+		&i.Genre,
+		&i.DurationMinutes,
+		&i.WikidataID,
+		&i.PosterImageUrl,
+		&i.Ratings,
 	)
 	return i, err
 }
 
-const getMoviesRange = `-- name: GetMoviesRange :many
-SELECT id, title, year, director
+const getMoviesByIDs = `-- name: GetMoviesByIDs :many
+SELECT id, title, year, director,
+       genre, duration_minutes, wikidata_id, poster_image_url, ratings
 FROM movies
-WHERE $1 <= id AND id <= $2
+WHERE id = ANY($1::bigint[])
 ORDER BY id
 `
 
-type GetMoviesRangeParams struct {
-	FromID int64
-	ToID   int64
-}
-
-func (q *Queries) GetMoviesRange(ctx context.Context, arg GetMoviesRangeParams) ([]Movie, error) {
-	rows, err := q.db.QueryContext(ctx, getMoviesRange, arg.FromID, arg.ToID)
+func (q *Queries) GetMoviesByIDs(ctx context.Context, ids []int64) ([]Movie, error) {
+	rows, err := q.db.Query(ctx, getMoviesByIDs, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -99,13 +104,15 @@ func (q *Queries) GetMoviesRange(ctx context.Context, arg GetMoviesRangeParams) 
 			&i.Title,
 			&i.Year,
 			&i.Director,
+			&i.Genre,
+			&i.DurationMinutes,
+			&i.WikidataID,
+			&i.PosterImageUrl,
+			&i.Ratings,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -114,27 +121,45 @@ func (q *Queries) GetMoviesRange(ctx context.Context, arg GetMoviesRangeParams) 
 }
 
 const upsertMovie = `-- name: UpsertMovie :exec
-INSERT INTO movies (id, title, year, director)
-VALUES ($1, $2, $3, $4)
+INSERT INTO movies (
+    id, title, year, director,
+    genre, duration_minutes, wikidata_id, poster_image_url, ratings
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (id) DO UPDATE
-SET title    = EXCLUDED.title,
-    year     = EXCLUDED.year,
-    director = EXCLUDED.director
+SET title            = EXCLUDED.title,
+    year             = EXCLUDED.year,
+    director         = EXCLUDED.director,
+    genre            = EXCLUDED.genre,
+    duration_minutes = EXCLUDED.duration_minutes,
+    wikidata_id      = EXCLUDED.wikidata_id,
+    poster_image_url = EXCLUDED.poster_image_url,
+    ratings          = EXCLUDED.ratings
 `
 
 type UpsertMovieParams struct {
-	ID       int64
-	Title    string
-	Year     int32
-	Director string
+	ID              int64
+	Title           string
+	Year            int32
+	Director        string
+	Genre           *string
+	DurationMinutes *int32
+	WikidataID      *string
+	PosterImageUrl  *string
+	Ratings         *float64
 }
 
 func (q *Queries) UpsertMovie(ctx context.Context, arg UpsertMovieParams) error {
-	_, err := q.db.ExecContext(ctx, upsertMovie,
+	_, err := q.db.Exec(ctx, upsertMovie,
 		arg.ID,
 		arg.Title,
 		arg.Year,
 		arg.Director,
+		arg.Genre,
+		arg.DurationMinutes,
+		arg.WikidataID,
+		arg.PosterImageUrl,
+		arg.Ratings,
 	)
 	return err
 }

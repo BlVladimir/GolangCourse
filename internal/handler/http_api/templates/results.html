@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Результаты: {{.Query}}</title></head>
+<body>
+  <h1>Результаты по запросу «{{.Query}}»</h1>
+  <a href="/">← Новый поиск</a>
+  {{if .Movies}}
+    <ul>
+    {{range .Movies}}
+      <li>
+        <strong>{{.Title}}</strong> ({{.Year}}) — {{.Director}}
+        {{if .Genre}}<em>[{{.Genre}}]</em>{{end}}
+        {{if .Ratings}}<span>★ {{.Ratings}}</span>{{end}}
+      </li>
+    {{end}}
+    </ul>
+  {{else}}
+    <p>По запросу «{{.Query}}» ничего не найдено. Попробуйте другое слово.</p>
+  {{end}}
+</body>
+</html>
